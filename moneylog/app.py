@@ -55,8 +55,8 @@ Type          Optional: card, cash or online (gcash / maya also mean
 XXX means "leave this part empty" in any position, e.g. to give a
 type without a person: -320(red peppers - XXX - card).
 
-\- is a plain dash that never splits the line:
-    -447(grabfood (paid via gcash \- 250th order))
+\\- is a plain dash that never splits the line:
+    -447(grabfood (paid via gcash \\- 250th order))
     → description "Grabfood (paid via GCash - 250th order)"
 
 The transaction tag is never written: it's worked out from the
