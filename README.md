@@ -4,7 +4,7 @@
 
 Money Log Importer is a small desktop app for anyone who writes down spending as they go: a quick note on a phone, a line in a text file, a scribble after every jeep ride. You paste those notes into the app and get back neat, validated rows that drop straight into your monthly Excel sheets. You don't need to re-type anything or rebuild the day from memory.
 
-![Money Log Importer: paste your log on the left, check the preview on the right, copy into Excel](docs/screenshot-main.png)
+![Money Log Importer: paste your log on the left, check the preview on the right, copy into Excel](docs/assets/screenshot-main.png)
 
 ---
 
@@ -108,7 +108,7 @@ The full reference is in the app under **Help → Log Format**, and a short vers
 
 ## Managing transaction tags
 
-![Manage → Transaction Tags](docs/screenshot-tags.png)
+![Manage → Transaction Tags](docs/assets/screenshot-tags.png)
 
 The app comes with 13 tags: Deposit, Fare, Food (Dine-in), Food (General), Food (Take-out), Grocery, Health & Welfare, House Bills, Misc, Purchases, Rent, Revenue and Withdraw.
 
@@ -123,7 +123,7 @@ Changes are saved immediately, and **Help → Transaction Tags** always shows th
 
 ## Managing proper names
 
-![Manage → Proper Names](docs/screenshot-proper-names.png)
+![Manage → Proper Names](docs/assets/screenshot-proper-names.png)
 
 Place names and people's names tend to get typed a dozen different ways. **Manage → Proper Names** fixes them wherever they appear in descriptions, non-money logs and the *To whom / with* column. Matching ignores capitalization and only matches whole words.
 
