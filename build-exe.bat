@@ -14,11 +14,12 @@ if not defined PY (
 
 echo [1/3] Setting up a private build environment...
 %PY% -m venv .build-venv || (echo Could not create the build environment. & pause & exit /b 1)
-call ".build-venv\Scripts\activate.bat"
-python -m pip install --quiet --upgrade pip pyinstaller || (echo Could not install PyInstaller. & pause & exit /b 1)
+rem Use python -m, not pip/pyinstaller .exe launchers: those hard-code the venv's path and break if the folder is moved.
+set "VPY=.build-venv\Scripts\python.exe"
+"%VPY%" -m pip install --quiet --upgrade pip pyinstaller || (echo Could not install PyInstaller. & pause & exit /b 1)
 
 echo [2/3] Building the .exe (takes about a minute)...
-pyinstaller --noconfirm --clean --noconsole --onefile --name "Money Log Importer" ^
+"%VPY%" -m PyInstaller --noconfirm --clean --noconsole --onefile --name "Money Log Importer" ^
   --icon app.ico --add-data "app.ico;." main.py || (echo Build failed. & pause & exit /b 1)
 
 echo [3/3] Copying it to your Desktop...
