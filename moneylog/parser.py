@@ -53,6 +53,7 @@ DITTO_RE = re.compile(r"^[\"“”〃״]+$")
 WHOM_PREFIX_RE = re.compile(r"^(?:with|to)\s+", re.I)
 SEGMENT_SPLIT_RE = re.compile(r"\s+[-–—]\s+")
 INLINE_NOTE_RE = re.compile(r"//(.*?)//", re.S)
+ESCAPED_DASH = ""  # stands in for \- while a line is parsed (private-use char, never typed)
 
 
 @dataclass
@@ -305,6 +306,8 @@ def _parse_entry(line_no: int, sign: str, number: str, rest: str, day: Day, fill
         inner = rest[1:rest.rfind(")")] if ")" in rest else rest[1:]
     else:
         inner = rest[1:-1]
+    # \- is a literal dash: hidden from the " - " split and edge trimming, put back at the end.
+    inner = inner.replace("\\-", ESCAPED_DASH)
 
     # Inline non-money log for this row: //...//. Taken out first, so its text can't be mistaken for parts.
     notes = []
@@ -367,6 +370,7 @@ def _parse_entry(line_no: int, sign: str, number: str, rest: str, day: Day, fill
 
     tag_auto = True
     entry_note = note
+    desc, whom, entry_note = (s.replace(ESCAPED_DASH, "-") for s in (desc, whom, entry_note))
     return Entry(line_no, amount, typ, tag, desc, whom, ditto, issues, tag_auto, entry_note)
 
 

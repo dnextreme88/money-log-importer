@@ -78,6 +78,13 @@ class TagTests(unittest.TestCase):
                          [("Withdraw", "BPI ATM"), ("Food (Take-out)", "Red green peppers"), ("Fare", "Fare"),
                           ("Food (Dine-in)", "Chowking"), ("Withdraw", "Withdraw")])
 
+    def test_escaped_dash_is_kept(self):
+        _, (a, b) = entries("10/24/26:\n-447(Grabfood Macsbox delivery (paid via GCash \\- 250th delivery))\n"
+                            "-15(fare \\- town //change \\- 5// - abee \\- kevin - card)")
+        self.assertEqual((a.description, a.whom, a.issues),
+                         ("Grabfood Macsbox delivery (paid via GCash - 250th delivery)", "", []))
+        self.assertEqual((b.description, b.note, b.whom, b.type), ("- Town", "Change - 5", "Abee - Kevin", "Card"))
+
     def test_strip_is_per_tag(self):
         for strip, want in ((False, "Netflix premium"), (True, "Premium")):
             book = TagBook([TagDef("Subscriptions", ["netflix"], strip)])

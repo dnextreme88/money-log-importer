@@ -55,6 +55,10 @@ Type          Optional: card, cash or online (gcash / maya also mean
 XXX means "leave this part empty" in any position, e.g. to give a
 type without a person: -320(red peppers - XXX - card).
 
+\- is a plain dash that never splits the line:
+    -447(grabfood (paid via gcash \- 250th order))
+    → description "Grabfood (paid via GCash - 250th order)"
+
 The transaction tag is never written: it's worked out from the
 description.
     "... dine-in ..."   → Food (Dine-in)
@@ -626,7 +630,7 @@ class App:
                                       "Tag: worked out from the description (dine-in, takeout, fare, withdraw, …; "
                                       "else Misc); those four words are removed from the description.\n"
                                       "//text// = non-money log for that row (optional).   *text* = non-money log for the "
-                                      "day.\nXXX = leave blank.   \" = same To whom as earlier that day.   "
+                                      "day.\nXXX = leave blank.   \" = same To whom as earlier that day.   \\- = a plain dash.   "
                                       "Date line: MM/DD/YY:")
         self.fmt_note.pack(fill="x", padx=10, pady=(2, 7))
         fmt.bind("<Configure>", lambda e: [w.configure(wraplength=max(e.width - 24, 200))
