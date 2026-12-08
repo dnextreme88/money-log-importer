@@ -80,7 +80,12 @@ Each day starts with its date (`MM/DD/YY:`). Every line after it is either a **m
 
 `XXX` means "leave this blank" in any position. For example, `-320(red peppers - XXX - card)` sets the type without naming anyone. As a shortcut, `-320(red peppers - card)` works too.
 
-A spaced ` - ` always separates the parts. To keep a dash as text, write `\-`. For example, `-447(Grabfood Macsbox delivery (paid via GCash \- 250th delivery))` gives the description *Grabfood Macsbox delivery (paid via GCash - 250th delivery)*. A dash without spaces (`t-shirt`, `camp 8-town`) needs no escaping.
+A spaced ` - ` always separates the parts. To keep a dash as text, wrap it in `\\`, the same way `//` wraps a non-money log. Anything between two `\\` is kept as written, so you can wrap just the dash or a whole phrase:
+
+- `-447(Grabfood Macsbox delivery (paid via GCash \\-\\ 250th delivery))`
+- `-447(Grabfood Macsbox delivery (\\paid via GCash - 250th delivery\\))`
+
+Both give the description *Grabfood Macsbox delivery (paid via GCash - 250th delivery)*. A dash without spaces (`t-shirt`, `camp 8-town`) needs no wrapping.
 
 **The transaction tag is worked out for you** from the description. The words in the first four rows are also **removed from the description** when previewed or copied, so `-500(BPI ATM withdrawal)` becomes *Withdraw* with description `BPI ATM`. (If nothing would be left, as in `-15(fare)`, the description is kept as is.) These are ordinary keywords you can change in **Manage → Transaction Tags**.
 

@@ -53,7 +53,11 @@ DITTO_RE = re.compile(r"^[\"“”〃״]+$")
 WHOM_PREFIX_RE = re.compile(r"^(?:with|to)\s+", re.I)
 SEGMENT_SPLIT_RE = re.compile(r"\s+[-–—]\s+")
 INLINE_NOTE_RE = re.compile(r"//(.*?)//", re.S)
-ESCAPED_DASH = ""  # stands in for \- while a line is parsed (private-use char, never typed)
+LITERAL_RE = re.compile(r"\\\\(.*?)\\\\", re.S)  # \\text\\ = keep as written
+# Dashes inside \\...\\ are swapped for private-use chars (never typed) while a line is parsed.
+_DASH_STAND_INS = {"-": "", "–": "", "—": ""}
+_HIDE_DASHES = str.maketrans(_DASH_STAND_INS)
+_SHOW_DASHES = str.maketrans({v: k for k, v in _DASH_STAND_INS.items()})
 
 
 @dataclass
@@ -306,8 +310,11 @@ def _parse_entry(line_no: int, sign: str, number: str, rest: str, day: Day, fill
         inner = rest[1:rest.rfind(")")] if ")" in rest else rest[1:]
     else:
         inner = rest[1:-1]
-    # \- is a literal dash: hidden from the " - " split and edge trimming, put back at the end.
-    inner = inner.replace("\\-", ESCAPED_DASH)
+    # \\text\\ is kept as written: its dashes never split the line or get trimmed. Put back at the end.
+    inner = LITERAL_RE.sub(lambda m: m.group(1).translate(_HIDE_DASHES), inner)
+    if "\\\\" in inner:
+        issues.append("A \\\\ is missing its closing \\\\")
+        inner = inner.replace("\\\\", "")
 
     # Inline non-money log for this row: //...//. Taken out first, so its text can't be mistaken for parts.
     notes = []
@@ -370,7 +377,7 @@ def _parse_entry(line_no: int, sign: str, number: str, rest: str, day: Day, fill
 
     tag_auto = True
     entry_note = note
-    desc, whom, entry_note = (s.replace(ESCAPED_DASH, "-") for s in (desc, whom, entry_note))
+    desc, whom, entry_note = (s.translate(_SHOW_DASHES) for s in (desc, whom, entry_note))
     return Entry(line_no, amount, typ, tag, desc, whom, ditto, issues, tag_auto, entry_note)
 
 
