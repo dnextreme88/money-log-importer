@@ -4,4 +4,4 @@ Implementation and upgrade plans, one file per plan, named `{YYYYMMDD}-kebab-cas
 
 | Executed | Plan |
 |----------|------|
-| **2026-12-08** | [Fix README image links](20261208-readme-image-links.md) |
+| **2026-12-08** | [CI tests on pull requests + README image links](20261208-ci-and-readme-links.md) |
