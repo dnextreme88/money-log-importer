@@ -15,7 +15,7 @@ class FormatTests(unittest.TestCase):
     def test_description_only(self):
         r, (e,) = entries("10/24/26:\n-15(fare camp 8 to town)")
         self.assertEqual(r.errors, [])
-        self.assertEqual((e.amount, e.tag, e.description, e.whom, e.type), (-15, "Fare", "Fare Camp 8 to Town", "", "Cash"))
+        self.assertEqual((e.amount, e.tag, e.description, e.whom, e.type), (-15, "Fare", "Camp 8 to Town", "", "Cash"))
 
     def test_all_parts(self):
         r, (e,) = entries("10/24/26:\n-5500(given half of rent (April) - patrick - online)")
@@ -38,7 +38,7 @@ class FormatTests(unittest.TestCase):
 
     def test_nested_parentheses(self):
         _, (e,) = entries("10/24/26:\n-15(Fare (Camp 8 to town))")
-        self.assertEqual((e.tag, e.description), ("Fare", "Fare (Camp 8 to Town)"))
+        self.assertEqual((e.tag, e.description), ("Fare", "Camp 8 to Town"))
 
     def test_unsigned_is_money_in(self):
         _, (e,) = entries("10/24/26:\n200(received - abee)")
@@ -70,6 +70,30 @@ class TagTests(unittest.TestCase):
         r = parse("10/24/26:\n-549(netflix premium - XXX - card)\n-99(yearly subscriptions)\n"
                   "-300(tiong san la trinidad)\n-5500(given half of rent (April))", tags=book)
         self.assertEqual([e.tag for e in r.days[0].entries], ["Subscriptions", "Subscriptions", "Grocery", "Misc"])
+
+    def test_default_keywords_are_removed_from_description(self):
+        r = parse("10/24/26:\n-500(BPI ATM withdrawal)\n-320(red green peppers takeout)\n-15(fare)\n"
+                  "-485(chowking dine in)\n-200(withdraw - card)")
+        self.assertEqual([(e.tag, e.description) for e in r.days[0].entries],
+                         [("Withdraw", "BPI ATM"), ("Food (Take-out)", "Red green peppers"), ("Fare", "Fare"),
+                          ("Food (Dine-in)", "Chowking"), ("Withdraw", "Withdraw")])
+
+    def test_escaped_dash_is_kept(self):
+        _, (a, b) = entries("10/24/26:\n-447(Grabfood Macsbox delivery (\\\\paid via GCash - 250th delivery\\\\))\n"
+                            "-15(fare \\\\- town\\\\ //change \\\\-\\\\ 5// - \\\\abee - kevin\\\\ - card)")
+        self.assertEqual((a.description, a.whom, a.issues),
+                         ("Grabfood Macsbox delivery (paid via GCash - 250th delivery)", "", []))
+        self.assertEqual((b.description, b.note, b.whom, b.type), ("- Town", "Change - 5", "Abee - Kevin", "Card"))
+        _, (d,) = entries("10/24/26:\n-447(Grabfood Macsbox delivery (paid via GCash \\\\-\\\\ 250th delivery))")
+        self.assertEqual((d.description, d.whom), ("Grabfood Macsbox delivery (paid via GCash - 250th delivery)", ""))
+        _, (c,) = entries("10/24/26:\n-5(candy \\\\half)")
+        self.assertTrue(any("closing" in m for m in c.issues))
+
+    def test_strip_is_per_tag(self):
+        for strip, want in ((False, "Netflix premium"), (True, "Premium")):
+            book = TagBook([TagDef("Subscriptions", ["netflix"], strip)])
+            _, (e,) = entries("10/24/26:\n-549(netflix premium)", tags=book)
+            self.assertEqual((e.tag, e.description), ("Subscriptions", want))
 
     def test_misc_always_exists(self):
         self.assertIn("Misc", TagBook([TagDef("Fare")]).names)
@@ -134,7 +158,7 @@ class ProperNameTests(unittest.TestCase):
     def test_builtins_fix_any_capitalization(self):
         r = parse("10/24/26:\n-15(fare cAmP 8 to TOWN - town)\n*walked around camp   8*")
         e = r.days[0].entries[0]
-        self.assertEqual((e.description, e.whom), ("Fare Camp 8 to Town", "Town"))
+        self.assertEqual((e.description, e.whom), ("Camp 8 to Town", "Town"))
         self.assertEqual(r.days[0].notes[0].text, "Walked around Camp 8")
 
     def test_whole_words_only(self):
@@ -169,7 +193,7 @@ class InlineNoteTests(unittest.TestCase):
         r, (a, b) = entries("10/27/26:\n-485(chowking dine-in - abee - card)\n-485(chowking dine-in //treat// - abee - card)")
         self.assertEqual(r.errors, [])
         for e in (a, b):
-            self.assertEqual((e.description, e.whom, e.type), ("Chowking dine-in", "Abee", "Card"))
+            self.assertEqual((e.description, e.whom, e.type), ("Chowking", "Abee", "Card"))
         self.assertEqual((a.note, b.note), ("", "Treat"))
 
     def test_unclosed_inline_log(self):
@@ -196,12 +220,12 @@ class OutputTests(unittest.TestCase):
         months = build_months(r.days)
         self.assertEqual([m.label for m in months], ["October 2026", "November 2026"])
         self.assertEqual(months[0].rows, [
-            [24, "-15", "Cash", "Fare", "Fare Camp 8 to Town", "Non input 1", ""],
+            [24, "-15", "Cash", "Fare", "Camp 8 to Town", "Non input 1", ""],
             ["", "0", "0", "", "", "Non input 2", ""],
             ["", "0", "0", "", "", "Non input 3", ""],
-            [25, "-20", "Cash", "Fare", "Fare Town to Camp 8", "", "Kevin"],
+            [25, "-20", "Cash", "Fare", "Town to Camp 8", "", "Kevin"],
         ])
-        self.assertEqual(to_tsv(months[0].rows).split("\r\n")[3], "25\t-20\tCash\tFare\tFare Town to Camp 8\t\tKevin")
+        self.assertEqual(to_tsv(months[0].rows).split("\r\n")[3], "25\t-20\tCash\tFare\tTown to Camp 8\t\tKevin")
         self.assertIn("font-weight:bold", to_html(months[0].rows))
 
     def test_quotes_cells_with_tabs_or_quotes(self):

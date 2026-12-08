@@ -10,11 +10,11 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import __version__
 from .output import HEADERS, build_months, copy_to_clipboard, day_rows
-from .parser import (BUILTIN_NAMES, CAPITALIZE, CUSTOM, FALLBACK_TAG, TAGS, TYPES, NameBook, NameDef, ParseResult,
-                     TagBook, TagDef, norm, parse, proper_name)
+from .parser import (BUILTIN_NAMES, CAPITALIZE, CUSTOM, DEFAULT_KEYWORDS, FALLBACK_TAG, TAGS, TYPES, NameBook,
+                     NameDef, ParseResult, TagBook, TagDef, default_tag_defs, norm, parse, proper_name)
 
 SETTINGS_FILE = Path.home() / ".money-log-importer.json"
-DEFAULTS = {"draft": "", "include_notes": True, "resolve_ditto": True,
+DEFAULTS = {"draft": "", "include_notes": True, "resolve_ditto": True, "word_wrap": True,
             "header": False, "geometry": "1400x840"}
 
 RED, GREEN, MUTED = "#b3261e", "#1f7a3a", "#6b6a66"
@@ -55,13 +55,21 @@ Type          Optional: card, cash or online (gcash / maya also mean
 XXX means "leave this part empty" in any position, e.g. to give a
 type without a person: -320(red peppers - XXX - card).
 
+\\\\text\\\\ is kept as written: a dash inside it never splits
+the line.
+    -447(grabfood (paid via gcash \\\\-\\\\ 250th order))
+    → description "Grabfood (paid via GCash - 250th order)"
+
 The transaction tag is never written: it's worked out from the
 description.
     "... dine-in ..."   → Food (Dine-in)
     "... takeout ..."   → Food (Take-out)
     "fare ..."          → Fare
-    plus the other built-in rules, your own keywords and tag names
-    (Manage → Transaction Tags). Anything else → Misc.
+    "... withdrawal"    → Withdraw
+    These four words are also removed from the description:
+    "bpi atm withdrawal" → "BPI ATM". Plus the other built-in
+    rules, your own keywords and tag names (Manage → Transaction
+    Tags). Anything else → Misc.
 
 Non-money logs go in the NON-MONEY LOGS column. There are two kinds:
 
@@ -211,14 +219,26 @@ class App:
     def _tag_defs(self) -> list[TagDef]:
         saved = self.settings.get("tags")
         if not isinstance(saved, list):
-            return [TagDef(t) for t in TAGS]
-        return [TagDef(str(d.get("name", "")), [str(k) for k in d.get("keywords", [])]) for d in saved if isinstance(d, dict)]
+            return default_tag_defs()
+        defs = [TagDef(str(d.get("name", "")), [str(k) for k in d.get("keywords", [])], bool(d.get("strip", False)))
+                for d in saved if isinstance(d, dict)]
+        if not self.settings.get("default_keywords_added"):
+            # One-time upgrade: tags saved before the built-in keywords existed get them now.
+            for d in defs:
+                for k in DEFAULT_KEYWORDS.get(d.name, []):
+                    d.strip = True
+                    if k.lower() not in (x.lower() for x in d.keywords):
+                        d.keywords.append(k)
+            self.settings["tags"] = [{"name": d.name, "keywords": d.keywords, "strip": d.strip} for d in defs]
+            self.settings["default_keywords_added"] = True
+        return defs
 
     def _make_tagbook(self) -> TagBook:
         return TagBook(self._tag_defs())
 
     def _store_tags(self, defs: list[TagDef]):
-        self.settings["tags"] = [{"name": d.name, "keywords": d.keywords} for d in defs]
+        self.settings["tags"] = [{"name": d.name, "keywords": d.keywords, "strip": d.strip} for d in defs]
+        self.settings["default_keywords_added"] = True
         self.tagbook = self._make_tagbook()
         self.namebook = self._make_namebook()
         self._save_settings()
@@ -243,8 +263,8 @@ class App:
         tv.column("#0", width=170, stretch=False)
         tv.heading("kw", text="YOUR KEYWORDS")
         tv.column("kw", width=300)
-        tv.heading("kind", text="")
-        tv.column("kind", width=70, stretch=False)
+        tv.heading("kind", text="STATUS")
+        tv.column("kind", width=80, stretch=False)
         tv.grid(row=1, column=0, sticky="nsew")
         sb = ttk.Scrollbar(frame, orient="vertical", command=tv.yview)
         sb.grid(row=1, column=1, sticky="ns")
@@ -252,16 +272,18 @@ class App:
 
         form = ttk.Frame(frame, padding=(16, 0, 0, 0))
         form.grid(row=1, column=2, sticky="nsew")
-        v_name, v_kw = tk.StringVar(), tk.StringVar()
+        v_name, v_kw, v_strip = tk.StringVar(), tk.StringVar(), tk.BooleanVar()
         ttk.Label(form, text="Tag name").pack(anchor="w")
         e_name = ttk.Entry(form, textvariable=v_name, width=34)
         e_name.pack(anchor="w", fill="x", pady=(2, 10))
         ttk.Label(form, text="Keywords (comma-separated)").pack(anchor="w")
         ttk.Entry(form, textvariable=v_kw, width=34).pack(anchor="w", fill="x", pady=(2, 4))
+        ttk.Checkbutton(form, text="Remove keywords from description", variable=v_strip).pack(anchor="w", pady=(0, 4))
         ttk.Label(form, style="Muted.TLabel", wraplength=260, justify="left",
                   text="Tags are worked out from each description. A description containing one of these "
                        "words gets this tag. Your keywords are checked before the built-in ones, and a tag's own "
-                       "name counts too. Example: netflix, spotify").pack(anchor="w")
+                       "name counts too. Example: netflix, spotify. With \"Remove keywords\" on, the matched words "
+                       "are taken out of the description (\"bpi atm withdrawal\" → \"BPI ATM\").").pack(anchor="w")
         msg = ttk.Label(form, foreground=RED, wraplength=260, justify="left")
         msg.pack(anchor="w", pady=(8, 0))
         btns = ttk.Frame(form)
@@ -291,7 +313,8 @@ class App:
             tv.delete(*tv.get_children())
             for d in sorted(defs(), key=lambda d: d.name.lower()):
                 kind = "default" if norm(d.name) == norm(FALLBACK_TAG) else "built-in" if d.name in TAGS else "added"
-                tv.insert("", "end", iid=d.name, text=d.name, values=(", ".join(d.keywords), kind))
+                kw = ", ".join(d.keywords) + ("  (removed)" if d.strip and d.keywords else "")
+                tv.insert("", "end", iid=d.name, text=d.name, values=(kw, kind))
             if select and tv.exists(select):
                 tv.selection_set(select)
                 tv.see(select)
@@ -307,6 +330,7 @@ class App:
             msg.configure(text="")
             v_name.set(d.name if d else "")
             v_kw.set(", ".join(d.keywords) if d else "")
+            v_strip.set(bool(d and d.strip))
             locked = bool(d) and (d.name in TAGS)
             e_name.state(["disabled"] if locked else ["!disabled"])
             b_save.state(["!disabled"] if d else ["disabled"])
@@ -330,7 +354,7 @@ class App:
         def add():
             name = " ".join(v_name.get().split())
             if valid_name(name):
-                self._store_tags(defs() + [TagDef(name, keywords())])
+                self._store_tags(defs() + [TagDef(name, keywords(), v_strip.get())])
                 fill(name)
 
         def save():
@@ -339,7 +363,7 @@ class App:
                 return
             name = d.name if d.name in TAGS else " ".join(v_name.get().split())
             if valid_name(name, ignore=d.name):
-                self._store_tags([TagDef(name, keywords()) if x.name == d.name else x for x in defs()])
+                self._store_tags([TagDef(name, keywords(), v_strip.get()) if x.name == d.name else x for x in defs()])
                 fill(name)
 
         def remove():
@@ -350,9 +374,9 @@ class App:
                 fill()
 
         def reset():
-            if messagebox.askyesno("Restore tags", "Go back to the original 13 tags? Tags you added and all your "
-                                   "keywords will be removed.", parent=win):
-                self._store_tags([TagDef(t) for t in TAGS])
+            if messagebox.askyesno("Restore tags", "Go back to the original 13 tags? Tags you added will be removed "
+                                   "and all keywords go back to the defaults.", parent=win):
+                self._store_tags(default_tag_defs())
                 fill()
 
         tv.bind("<<TreeviewSelect>>", on_select)
@@ -562,6 +586,7 @@ class App:
         self.v_header = tk.BooleanVar(value=self.settings["header"])
         self.v_notes = tk.BooleanVar(value=self.settings["include_notes"])
         self.v_ditto = tk.BooleanVar(value=self.settings["resolve_ditto"])
+        self.v_wrap = tk.BooleanVar(value=self.settings["word_wrap"])
 
         # Classic PanedWindow: each side has a minimum width, so the paste box can never be squashed to nothing.
         paned = tk.PanedWindow(r, orient="horizontal", sashwidth=8, sashrelief="flat", bd=0,
@@ -580,7 +605,7 @@ class App:
 
         self.lines = tk.Canvas(left, width=44, highlightthickness=0, bg="#f1efe9")
         self.lines.grid(row=1, column=0, sticky="ns")
-        self.text = tk.Text(left, wrap="none", undo=True, font=self.f_mono, relief="flat", padx=10, pady=8,
+        self.text = tk.Text(left, wrap="word" if self.v_wrap.get() else "none", undo=True, font=self.f_mono, relief="flat", padx=10, pady=8,
                             highlightthickness=1, highlightbackground="#ddd8cc", highlightcolor="#1d4ed8")
         self.text.grid(row=1, column=1, sticky="nsew")
         ys = ttk.Scrollbar(left, orient="vertical", command=self._yview)
@@ -603,9 +628,10 @@ class App:
         self.fmt_line.pack(fill="x", padx=10, pady=(7, 0))
         self.fmt_note = tk.Label(fmt, bg="#eef3fb", fg=MUTED, font=(self.f_ui[0], 9), anchor="w", justify="left",
                                  text="To whom: optional.  Type: card / cash / online (empty = Cash).  "
-                                      "Tag: worked out from the description (dine-in, takeout, fare, …; else Misc).\n"
+                                      "Tag: worked out from the description (dine-in, takeout, fare, withdraw, …; "
+                                      "else Misc); those four words are removed from the description.\n"
                                       "//text// = non-money log for that row (optional).   *text* = non-money log for the "
-                                      "day.\nXXX = leave blank.   \" = same To whom as earlier that day.   "
+                                      "day.\nXXX = leave blank.   \" = same To whom as earlier that day.   \\\\-\\\\ = a plain dash.   "
                                       "Date line: MM/DD/YY:")
         self.fmt_note.pack(fill="x", padx=10, pady=(2, 7))
         fmt.bind("<Configure>", lambda e: [w.configure(wraplength=max(e.width - 24, 200))
@@ -632,6 +658,7 @@ class App:
         ttk.Label(rhead, text="2  Check the preview", font=self.f_ui_b).pack(side="left")
         ttk.Checkbutton(rhead, text="Fill \" in To whom / with", variable=self.v_ditto, command=self._refresh).pack(side="right", padx=(10, 0))
         ttk.Checkbutton(rhead, text="Include non-money logs", variable=self.v_notes, command=self._refresh).pack(side="right", padx=(10, 0))
+        ttk.Checkbutton(rhead, text="Word wrapping", variable=self.v_wrap, command=self._apply_wrap).pack(side="right", padx=(10, 0))
 
         cols = ("day", "amount", "type", "tag", "desc", "notes", "whom")
         self.tree = ttk.Treeview(right, columns=cols, show="tree headings", selectmode="browse")
@@ -680,6 +707,11 @@ class App:
     def _yview(self, *args):
         self.text.yview(*args)
         self._draw_lines()
+
+    def _apply_wrap(self):
+        self.text.configure(wrap="word" if self.v_wrap.get() else "none")
+        self._draw_lines()
+        self._save_settings()
 
     def _draw_lines(self):
         c = self.lines
@@ -871,7 +903,7 @@ class App:
         if not hasattr(self, "text"):
             return
         self.settings.update(draft=self._source(), include_notes=self.v_notes.get(),
-                             resolve_ditto=self.v_ditto.get(), header=self.v_header.get())
+                             resolve_ditto=self.v_ditto.get(), header=self.v_header.get(), word_wrap=self.v_wrap.get())
         if self.root.winfo_viewable() and self.root.state() == "normal":
             self.settings["geometry"] = self.root.geometry().split("+")[0]
         try:

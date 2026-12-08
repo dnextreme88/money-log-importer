@@ -53,6 +53,11 @@ DITTO_RE = re.compile(r"^[\"“”〃״]+$")
 WHOM_PREFIX_RE = re.compile(r"^(?:with|to)\s+", re.I)
 SEGMENT_SPLIT_RE = re.compile(r"\s+[-–—]\s+")
 INLINE_NOTE_RE = re.compile(r"//(.*?)//", re.S)
+LITERAL_RE = re.compile(r"\\\\(.*?)\\\\", re.S)  # \\text\\ = keep as written
+# Dashes inside \\...\\ are swapped for private-use chars (never typed) while a line is parsed.
+_DASH_STAND_INS = {"-": "", "–": "", "—": ""}
+_HIDE_DASHES = str.maketrans(_DASH_STAND_INS)
+_SHOW_DASHES = str.maketrans({v: k for k, v in _DASH_STAND_INS.items()})
 
 
 @dataclass
@@ -152,6 +157,17 @@ TAG_RULES: list[tuple[str, re.Pattern, bool]] = [  # (tag, pattern, money-in onl
 class TagDef:
     name: str
     keywords: list[str] = field(default_factory=list)  # your own words for working out this tag
+    strip: bool = False  # remove this tag's keywords from the description
+
+
+# Keywords the built-in tags start with (editable in Manage -> Transaction Tags); these are
+# also removed from the description, so "red peppers takeout" -> "Red peppers".
+DEFAULT_KEYWORDS = {"Fare": ["fare"], "Food (Dine-in)": ["dine-in", "dine in"],
+                    "Food (Take-out)": ["takeout", "take-out", "take out"], "Withdraw": ["withdraw", "withdrawal"]}
+
+
+def default_tag_defs() -> list[TagDef]:
+    return [TagDef(t, list(DEFAULT_KEYWORDS.get(t, [])), t in DEFAULT_KEYWORDS) for t in TAGS]
 
 
 FALLBACK_TAG = "Misc"
@@ -165,12 +181,12 @@ class TagBook:
     """
 
     def __init__(self, defs: list[TagDef] | None = None):
-        defs = defs if defs is not None else [TagDef(t) for t in TAGS]
+        defs = defs if defs is not None else default_tag_defs()
         seen, self.defs = set(), []
         for d in defs:
             if d.name.strip() and norm(d.name) not in seen:
                 seen.add(norm(d.name))
-                self.defs.append(TagDef(d.name.strip(), [k.strip() for k in d.keywords if k.strip()]))
+                self.defs.append(TagDef(d.name.strip(), [k.strip() for k in d.keywords if k.strip()], bool(d.strip)))
         if FALLBACK_TAG.lower() not in seen:
             self.defs.append(TagDef(FALLBACK_TAG))
         self.names = sorted((d.name for d in self.defs), key=str.lower)
@@ -180,6 +196,7 @@ class TagBook:
                 for a in aliases:
                     self._lookup.setdefault(a, self._lookup[norm(tag)])
         self._user_rules = [(d.name, _kw(*(re.escape(k) for k in d.keywords))) for d in self.defs if d.keywords]
+        self._strip_rx = {d.name: _kw(*(re.escape(k) for k in d.keywords)) for d in self.defs if d.strip and d.keywords}
         self._builtin_rules = [(self._lookup[norm(t)], rx, mi) for t, rx, mi in TAG_RULES if norm(t) in self._lookup]
         # A tag's own name in the description also counts: "... subscriptions" -> Subscriptions
         self._name_rules = [(d.name, _kw(r"\s*".join(re.escape(w) for w in re.findall(r"[A-Za-z0-9&]+", d.name))))
@@ -201,6 +218,17 @@ class TagBook:
             if rx.search(text):
                 return tag
         return self._lookup[FALLBACK_TAG.lower()]
+
+    def strip(self, tag: str, text: str) -> str:
+        """Removes `tag`'s keywords from the description if that tag is set to strip them.
+        "fare (camp 8 to town)" -> "Camp 8 to Town". If nothing would be left, the text is kept as is."""
+        rx = self._strip_rx.get(tag)
+        if not rx:
+            return text
+        out = re.sub(r"\s{2,}", " ", rx.sub(" ", text)).strip(" -–—,")
+        if out.startswith("(") and out.endswith(")") and "(" not in out[1:-1] and ")" not in out[1:-1]:
+            out = out[1:-1].strip()
+        return out[:1].upper() + out[1:] if out else text
 
 
 DEFAULT_TAGBOOK = TagBook()
@@ -282,6 +310,11 @@ def _parse_entry(line_no: int, sign: str, number: str, rest: str, day: Day, fill
         inner = rest[1:rest.rfind(")")] if ")" in rest else rest[1:]
     else:
         inner = rest[1:-1]
+    # \\text\\ is kept as written: its dashes never split the line or get trimmed. Put back at the end.
+    inner = LITERAL_RE.sub(lambda m: m.group(1).translate(_HIDE_DASHES), inner)
+    if "\\\\" in inner:
+        issues.append("A \\\\ is missing its closing \\\\")
+        inner = inner.replace("\\\\", "")
 
     # Inline non-money log for this row: //...//. Taken out first, so its text can't be mistaken for parts.
     notes = []
@@ -317,6 +350,7 @@ def _parse_entry(line_no: int, sign: str, number: str, rest: str, day: Day, fill
 
     # Transaction tag: always worked out from the description (falls back to Misc)
     tag = tags.guess(desc, amount)
+    desc = tags.strip(tag, desc)
 
     # To whom / with (optional; " copies the last one on this date). Always a proper name: "sir jAmEs" -> "Sir James"
     ditto = False
@@ -343,6 +377,7 @@ def _parse_entry(line_no: int, sign: str, number: str, rest: str, day: Day, fill
 
     tag_auto = True
     entry_note = note
+    desc, whom, entry_note = (s.translate(_SHOW_DASHES) for s in (desc, whom, entry_note))
     return Entry(line_no, amount, typ, tag, desc, whom, ditto, issues, tag_auto, entry_note)
 
 

@@ -24,7 +24,8 @@ Money Log Importer handles all of that. You keep writing logs in a fast shorthan
 
 - **Paste and preview.** Paste a whole backlog, or open a `.txt` file, and see every row as it will appear in Excel, updated as you type.
 - **Copy straight into Excel.** One click copies a month of rows in your sheet's exact column layout. On Windows, the non-money logs column pastes already **bolded**.
-- **Automatic transaction tags.** You never type a tag. `pig out korean grill dine-in` becomes *Food (Dine-in)*, `red green peppers takeout` becomes *Food (Take-out)*, and `fare camp 8 to town` becomes *Fare*. If the app can't place a line, it falls back to *Misc*.
+- **Automatic transaction tags.** You never type a tag. `pig out korean grill dine-in` becomes *Food (Dine-in)*, `red green peppers takeout` becomes *Food (Take-out)*, `fare camp 8 to town` becomes *Fare*, and `bpi atm withdrawal` becomes *Withdraw*. The tag word is then removed from the description (`Pig out korean grill`, `Camp 8 to Town`, `BPI ATM`), so you don't have to delete it in the sheet. If the app can't place a line, it falls back to *Misc*.
+- **Word wrapping.** Long log lines wrap in the paste box (on by default). Turn it off with the **Word wrapping** checkbox above the preview.
 - **Your own tags and keywords.** Add tags like *Subscriptions* and teach the app that `netflix` and `spotify` belong to it.
 - **Consistent proper names.** Define places and names once (*Camp 8*, *Town*, *GCash*), and they're written the same way everywhere, however they were typed.
 - **Built-in checks.** A missing description, an invalid type, a stray `)`, a `"` with nobody to copy, a line outside any date: each one appears in a Problems list. Click a problem to jump to its line. Copying stays locked until everything checks out.
@@ -79,15 +80,23 @@ Each day starts with its date (`MM/DD/YY:`). Every line after it is either a **m
 
 `XXX` means "leave this blank" in any position. For example, `-320(red peppers - XXX - card)` sets the type without naming anyone. As a shortcut, `-320(red peppers - card)` works too.
 
-**The transaction tag is worked out for you** from the description:
+A spaced ` - ` always separates the parts. To keep a dash as text, wrap it in `\\`, the same way `//` wraps a non-money log. Anything between two `\\` is kept as written, so you can wrap just the dash or a whole phrase:
 
-| If the description contains… | Tag |
-|---|---|
-| `dine-in` | Food (Dine-in) |
-| `takeout` / `take-out` | Food (Take-out) |
-| `fare` | Fare |
-| …other built-in rules (rent, bills, atm, grocery, medicine, salary and more), your own keywords, or a tag's name | that tag |
-| anything else | **Misc** |
+- `-447(Grabfood Macsbox delivery (paid via GCash \\-\\ 250th delivery))`
+- `-447(Grabfood Macsbox delivery (\\paid via GCash - 250th delivery\\))`
+
+Both give the description *Grabfood Macsbox delivery (paid via GCash - 250th delivery)*. A dash without spaces (`t-shirt`, `camp 8-town`) needs no wrapping.
+
+**The transaction tag is worked out for you** from the description. The words in the first four rows are also **removed from the description** when previewed or copied, so `-500(BPI ATM withdrawal)` becomes *Withdraw* with description `BPI ATM`. (If nothing would be left, as in `-15(fare)`, the description is kept as is.) These are ordinary keywords you can change in **Manage → Transaction Tags**.
+
+| If the description contains… | Tag | Word removed? |
+|---|---|---|
+| `dine-in` / `dine in` | Food (Dine-in) | Yes |
+| `takeout` / `take-out` / `take out` | Food (Take-out) | Yes |
+| `fare` | Fare | Yes |
+| `withdraw` / `withdrawal` | Withdraw | Yes |
+| …other built-in rules (rent, bills, atm, grocery, medicine, salary and more), your own keywords, or a tag's name | that tag | Only if that tag has **Remove keywords from description** on |
+| anything else | **Misc** | No |
 
 **Non-money logs** go in the *Non-Money Logs* column, and come in two kinds:
 
@@ -97,7 +106,7 @@ Each day starts with its date (`MM/DD/YY:`). Every line after it is either a **m
 ```
 10/27/26:                                       AMOUNT  DESCRIPTION            NON-MONEY LOGS
 *non-input 1*                                   280     Received               Received from Buyer of …
-*non-input 2*                                   -15     Fare (Camp 8 to Town)  Non-input 1
+*non-input 2*                                   -15     Camp 8 to Town         Non-input 1
 +280(received //Received from Buyer of …//)  →  1,080   Received               Non-input 2
 *non-input 3*                                   0                              Non-input 3
 -15(fare (camp 8 to town))
@@ -115,7 +124,8 @@ The app comes with 13 tags: Deposit, Fare, Food (Dine-in), Food (General), Food 
 Open **Manage → Transaction Tags** to:
 
 - **Add a tag.** Type a name (e.g. *Subscriptions*) and click **Add new tag**. Any description that contains the tag's name now gets that tag.
-- **Teach the app keywords.** Give any tag comma-separated keywords, such as `netflix, spotify` → *Subscriptions* or `tiong san` → *Grocery*. A description containing one of your keywords gets that tag. Your keywords are checked before the built-in rules.
+- **Teach the app keywords.** Give any tag comma-separated keywords, such as `netflix, spotify` → *Subscriptions* or `tiong san` → *Grocery*. A description containing one of your keywords gets that tag. Your keywords are checked before the built-in rules. Fare, Food (Dine-in), Food (Take-out) and Withdraw start with their keywords already filled in.
+- **Remove keywords from the description.** Tick **Remove keywords from description** on a tag, and its keywords are taken out of matching descriptions (`netflix premium` → `Premium`). It's on for Fare, Food (Dine-in), Food (Take-out) and Withdraw, and off for everything else. The list shows `(removed)` next to those keywords, and the **STATUS** column says whether a tag is built-in, added or the default.
 - **Edit or remove tags.** Tags you added can be renamed or removed. Built-in tags can't be renamed, but they can be removed. *Misc* always stays, because it's the fallback.
 - **Start over.** **Restore the original tags** brings back the defaults.
 
