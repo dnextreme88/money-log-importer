@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+
+*.egg-info/
+*.log
+
+# Virtualenvs / secrets
+.venv/
+venv/
+env/
+.env
+.env.*
+
+# Test output
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Build output (build-exe.bat / PyInstaller)
+.build-venv/
+build/
+dist/
+*.spec
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
