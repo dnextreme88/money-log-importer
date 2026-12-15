@@ -2,13 +2,18 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
+import threading
 import tkinter as tk
 import tkinter.font as tkfont
+import webbrowser
+from urllib.error import HTTPError
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import __version__
+from . import __version__, updater
 from .output import HEADERS, build_months, copy_to_clipboard, day_rows
 from .parser import (BUILTIN_NAMES, CAPITALIZE, CUSTOM, DEFAULT_KEYWORDS, FALLBACK_TAG, TAGS, TYPES, UPPER, NameBook,
                      NameDef, ParseResult, TagBook, TagDef, default_tag_defs, norm, parse, proper_name)
@@ -143,6 +148,7 @@ class App:
         help_menu.add_command(label="Log Format", command=self._help_format)
         help_menu.add_separator()
         help_menu.add_command(label="About", command=self._about)
+        help_menu.add_command(label="Check for Updates…", command=self._check_updates)
         manage_menu = tk.Menu(bar, tearoff=False)
         manage_menu.add_command(label="Transaction Tags…", command=self._manage_tags)
         manage_menu.add_command(label="Proper Names…", command=self._manage_names)
@@ -172,6 +178,92 @@ class App:
         y = self.root.winfo_rooty() + 80
         win.geometry(f"+{max(x, 0)}+{max(y, 0)}")
         win.focus_set()
+
+    def _check_updates(self):
+        def work():
+            try:
+                result = updater.latest_release()
+            except Exception as e:  # noqa: BLE001 - any failure is shown to the user, never a crash
+                result = e
+            self.root.after(0, self._update_result, result)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _update_result(self, result):
+        title = "Check for Updates"
+        if isinstance(result, HTTPError) and result.code == 404:
+            return messagebox.showinfo(title, "No release has been published yet.", parent=self.root)
+        if isinstance(result, Exception):
+            return messagebox.showerror(title, "Couldn't reach GitHub. Check your internet connection and try "
+                                               f"again.\n\n({result})", parent=self.root)
+        tag, exe_url, page = result
+        if not updater.is_newer(tag, __version__):
+            return messagebox.showinfo(title, f"You're on the latest version ({__version__}).", parent=self.root)
+        if not getattr(sys, "frozen", False) or not exe_url:
+            if messagebox.askyesno(title, f"{tag} is available. Open the release page?", parent=self.root):
+                webbrowser.open(page)
+            return
+        if not messagebox.askyesno(title, f"{tag} is available (you have {__version__}).\n\nDownload it now?",
+                                   parent=self.root):
+            return
+        win, bar, head, note = self._download_window(tag)
+        got = [0, 0]  # bytes done, total: written by the download thread, shown by tick() on the Tk thread
+
+        def tick():
+            if not win.winfo_exists():
+                return
+            done, total = got
+            # shortcut: with no Content-Length the bar stays empty until done; GitHub always sends one.
+            if total:
+                bar["value"] = done * 100 / total
+            win.after(100, tick)
+        tick()
+
+        def work():
+            try:
+                result = updater.install(exe_url, lambda d, t: got.__setitem__(slice(None), [d, t]))
+            except Exception as e:  # noqa: BLE001 - install() already put the old .exe back
+                result = e
+            self.root.after(0, done, result)
+
+        def done(result):
+            if isinstance(result, Exception):
+                win.destroy()
+                return messagebox.showerror(title, "The update couldn't be installed, so nothing was changed."
+                                                   f"\n\n({result})", parent=self.root)
+            bar["value"] = 100
+            head.config(text=f"{tag} has been downloaded.")
+            note.config(text="Restart the app to finish updating.")
+
+            def restart():
+                win.destroy()
+                # --updated shows "Updated to …" on start; the env var tells PyInstaller it's a fresh app, not our child.
+                subprocess.Popen([str(result), "--updated"], env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
+                self._close()
+            btn = ttk.Button(note.master, text="Restart Now", command=restart)
+            btn.pack(anchor="e", pady=(18, 0))
+            btn.focus_set()
+            win.protocol("WM_DELETE_WINDOW", restart)  # the old .exe is already gone, so closing means restarting
+        threading.Thread(target=work, daemon=True).start()
+
+    def _download_window(self, tag: str):
+        win = tk.Toplevel(self.root)
+        win.title("Check for Updates")
+        win.transient(self.root)
+        win.resizable(False, False)
+        win.protocol("WM_DELETE_WINDOW", lambda: None)  # can't cancel halfway; install() is all-or-nothing anyway
+        f = ttk.Frame(win, padding=24)
+        f.pack(fill="both", expand=True)
+        head = ttk.Label(f, text=f"Downloading {tag}…")
+        head.pack(anchor="w")
+        note = ttk.Label(f, text="Please wait while the update downloads.", style="Muted.TLabel")
+        note.pack(anchor="w", pady=(2, 12))
+        bar = ttk.Progressbar(f, mode="determinate", maximum=100, length=320)
+        bar.pack(fill="x")
+        win.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - win.winfo_width()) // 2
+        win.geometry(f"+{max(x, 0)}+{self.root.winfo_rooty() + 120}")
+        win.grab_set()  # keep the main window from being used mid-swap
+        return win, bar, head, note
 
     def _help_list(self, title: str, items: list[str]):
         self._help_window(title, "\n".join(sorted(items, key=str.lower)))
@@ -938,7 +1030,10 @@ def main():
             root.iconbitmap(default=str(base / "app.ico"))
     except tk.TclError:
         pass
+    updater.cleanup_old()
     App(root)
+    if "--updated" in sys.argv:
+        root.after(300, lambda: messagebox.showinfo("Check for Updates", f"Updated to {__version__}.", parent=root))
     root.mainloop()
 
 
