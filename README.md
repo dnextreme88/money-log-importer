@@ -26,6 +26,8 @@ Money Log Importer handles all of that. You keep writing logs in a fast shorthan
 - **Copy straight into Excel.** One click copies a month of rows in your sheet's exact column layout. On Windows, the non-money logs column pastes already **bolded**.
 - **Automatic transaction tags.** You never type a tag. `pig out korean grill dine-in` becomes *Food (Dine-in)*, `red green peppers takeout` becomes *Food (Take-out)*, `fare camp 8 to town` becomes *Fare*, and `bpi atm withdrawal` becomes *Withdraw*. The tag word is then removed from the description (`Pig out korean grill`, `Camp 8 to Town`, `BPI ATM`), so you don't have to delete it in the sheet. If the app can't place a line, it falls back to *Misc*.
 - **Word wrapping.** Long log lines wrap in the paste box (on by default). Turn it off with the **Word wrapping** checkbox above the preview.
+- **Easy-to-read preview.** Money in is green, and spending of ₱1,000 or more is red. Tick **Show decimals (.00)** to write every amount with two decimals (`-95.00`, `100.00`), in the preview and in what you copy.
+- **Safe Clear.** The **Clear** button asks before it empties the Input box.
 - **Your own tags and keywords.** Add tags like *Subscriptions* and teach the app that `netflix` and `spotify` belong to it.
 - **Consistent proper names.** Define places and names once (*Camp 8*, *Town*, *GCash*), and they're written the same way everywhere, however they were typed.
 - **Built-in checks.** A missing description, an invalid type, a stray `)`, a `"` with nobody to copy, a line outside any date: each one appears in a Problems list. Click a problem to jump to its line. Copying stays locked until everything checks out.
@@ -140,8 +142,8 @@ Place names and people's names tend to get typed a dozen different ways. **Manag
 | Column | Meaning |
 |---|---|
 | **String** | What to look for, in any capitalization (`camp 8`, `cAmP 8`, `CAMP   8`). |
-| **Match criteria** | **Capitalize every word** (`tiong san` → `Tiong San`), or **Custom** for anything else (`gcash` → `GCash`, `This is A Location` → `This is a location`). |
-| **Final string** | What appears in the preview and in Excel. It's filled in automatically for *Capitalize every word*, and you can edit it for *Custom*. |
+| **Match criteria** | **Capitalize every word** (`tiong san` → `Tiong San`), **Capitalize all** for acronyms (`bpi` → `BPI`), or **Custom** for anything else (`gcash` → `GCash`, `This is A Location` → `This is a location`). |
+| **Final string** | What appears in the preview and in Excel. It's filled in automatically for *Capitalize every word* and *Capitalize all*, and you can edit it for *Custom*. |
 | **Status** | *built-in* (Camp 8 and Town) or *added*. |
 
 ## Copying into Excel
@@ -151,7 +153,7 @@ The copied rows match this column layout:
 | DAY | AMOUNT | TRANSACTION TYPE | TRANSACTION TAG | DESCRIPTION | NON-MONEY LOGS FOR THIS DAY (in bold) | TO WHOM / WITH |
 |---|---|---|---|---|---|---|
 
-1. Pick the month in **Copy into Excel**. Each month is copied separately, because each month is its own sheet.
+1. Pick the month in **Copy Rows**. Each month is copied separately, because each month is its own sheet.
 2. Click **Copy rows**.
 3. In that month's sheet, click the first empty **DAY** cell and press **Ctrl+V**.
 

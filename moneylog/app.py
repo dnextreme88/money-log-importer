@@ -10,12 +10,12 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import __version__
 from .output import HEADERS, build_months, copy_to_clipboard, day_rows
-from .parser import (BUILTIN_NAMES, CAPITALIZE, CUSTOM, DEFAULT_KEYWORDS, FALLBACK_TAG, TAGS, TYPES, NameBook,
+from .parser import (BUILTIN_NAMES, CAPITALIZE, CUSTOM, DEFAULT_KEYWORDS, FALLBACK_TAG, TAGS, TYPES, UPPER, NameBook,
                      NameDef, ParseResult, TagBook, TagDef, default_tag_defs, norm, parse, proper_name)
 
 SETTINGS_FILE = Path.home() / ".money-log-importer.json"
 DEFAULTS = {"draft": "", "include_notes": True, "resolve_ditto": True, "word_wrap": True,
-            "header": False, "geometry": "1400x840"}
+            "decimals": False, "header": False, "geometry": "1400x840"}
 
 RED, GREEN, MUTED = "#b3261e", "#1f7a3a", "#6b6a66"
 WARN_BG, ERR_BG, DAY_BG = "#fff3cd", "#fde2df", "#eef3fb"
@@ -137,8 +137,8 @@ class App:
     def _build_menu(self):
         bar = tk.Menu(self.root)
         help_menu = tk.Menu(bar, tearoff=False)
-        help_menu.add_command(label="Transaction Types", command=lambda: self._help_list("Transaction Types", TYPES))
         help_menu.add_command(label="Transaction Tags", command=lambda: self._help_list("Transaction Tags", self.tagbook.names))
+        help_menu.add_command(label="Transaction Types", command=lambda: self._help_list("Transaction Types", TYPES))
         help_menu.add_separator()
         help_menu.add_command(label="Log Format", command=self._help_format)
         help_menu.add_separator()
@@ -389,7 +389,7 @@ class App:
         win.geometry(f"+{self.root.winfo_rootx() + 80}+{self.root.winfo_rooty() + 60}")
 
     # ---------- proper names ----------
-    MODE_LABELS = {CAPITALIZE: "Capitalize every word", CUSTOM: "Custom"}
+    MODE_LABELS = {CAPITALIZE: "Capitalize every word", UPPER: "Capitalize all", CUSTOM: "Custom"}
 
     def _name_defs(self) -> list[NameDef]:
         saved = self.settings.get("proper_names")
@@ -464,15 +464,15 @@ class App:
             return list(self.namebook.defs)
 
         def mode() -> str:
-            return CUSTOM if v_mode.get() == self.MODE_LABELS[CUSTOM] else CAPITALIZE
+            return next((m for m, label in self.MODE_LABELS.items() if label == v_mode.get()), CAPITALIZE)
 
         def say(text: str = "", error: bool = False):
             msg.configure(text=text, foreground=RED if error else MUTED)
 
         def sync_final(*_):
-            # Capitalize every word: the final string is worked out and can't be edited.
-            if mode() == CAPITALIZE:
-                v_final.set(proper_name(v_str.get()))
+            # Capitalize every word / all: the final string is worked out and can't be edited.
+            if mode() != CUSTOM:
+                v_final.set(NameDef(v_str.get(), mode()).final)
                 e_final.state(["disabled"])
             else:
                 e_final.state(["!disabled"])
@@ -587,6 +587,7 @@ class App:
         self.v_notes = tk.BooleanVar(value=self.settings["include_notes"])
         self.v_ditto = tk.BooleanVar(value=self.settings["resolve_ditto"])
         self.v_wrap = tk.BooleanVar(value=self.settings["word_wrap"])
+        self.v_decimals = tk.BooleanVar(value=self.settings["decimals"])
 
         # Classic PanedWindow: each side has a minimum width, so the paste box can never be squashed to nothing.
         paned = tk.PanedWindow(r, orient="horizontal", sashwidth=8, sashrelief="flat", bd=0,
@@ -599,7 +600,7 @@ class App:
         left.rowconfigure(1, weight=1)
         head = ttk.Frame(left)
         head.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 6))
-        ttk.Label(head, text="1  Paste your log", font=self.f_ui_b).pack(side="left")
+        ttk.Label(head, text="1  Input", font=self.f_ui_b).pack(side="left")
         ttk.Button(head, text="Clear", command=self._clear).pack(side="right")
         ttk.Button(head, text="Open .txt…", command=self._open_txt).pack(side="right", padx=6)
 
@@ -655,10 +656,11 @@ class App:
         right.rowconfigure(1, weight=1)
         rhead = ttk.Frame(right)
         rhead.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
-        ttk.Label(rhead, text="2  Check the preview", font=self.f_ui_b).pack(side="left")
+        ttk.Label(rhead, text="2  Sheet Preview", font=self.f_ui_b).pack(side="left")
         ttk.Checkbutton(rhead, text="Fill \" in To whom / with", variable=self.v_ditto, command=self._refresh).pack(side="right", padx=(10, 0))
         ttk.Checkbutton(rhead, text="Include non-money logs", variable=self.v_notes, command=self._refresh).pack(side="right", padx=(10, 0))
         ttk.Checkbutton(rhead, text="Word wrapping", variable=self.v_wrap, command=self._apply_wrap).pack(side="right", padx=(10, 0))
+        ttk.Checkbutton(rhead, text="Show decimals (.00)", variable=self.v_decimals, command=self._refresh).pack(side="right", padx=(10, 0))
 
         cols = ("day", "amount", "type", "tag", "desc", "notes", "whom")
         self.tree = ttk.Treeview(right, columns=cols, show="tree headings", selectmode="browse")
@@ -675,17 +677,19 @@ class App:
         txs = ttk.Scrollbar(right, orient="horizontal", command=self.tree.xview)
         txs.grid(row=2, column=0, sticky="ew")
         self.tree.configure(yscrollcommand=tys.set, xscrollcommand=txs.set)
-        ttk.Label(right, text="The preview shows exactly what gets copied.   Red = problem to fix.   "
+        ttk.Label(right, text="The preview shows exactly what gets copied.   Red background = problem to fix.   "
+                              "Red text = ₱1,000 or more spent.   "
                               "Click a row to find its line.",
                   style="Muted.TLabel").grid(row=3, column=0, sticky="w", pady=(4, 0))
         self.tree.tag_configure("dayrow", background=DAY_BG, font=self.f_ui_b)
         self.tree.tag_configure("out", foreground="#1b1d21")
         self.tree.tag_configure("in", foreground=GREEN)
+        self.tree.tag_configure("bigout", foreground=RED)
         self.tree.tag_configure("bad", background=ERR_BG)
         self.tree.tag_configure("noteonly", foreground=MUTED)
         self.tree.bind("<<TreeviewSelect>>", self._jump_tree)
 
-        copy = ttk.LabelFrame(right, text="3  Copy into Excel", padding=10)
+        copy = ttk.LabelFrame(right, text="3  Copy Rows", padding=10)
         copy.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(10, 0))
         copy.columnconfigure(4, weight=1)
         ttk.Label(copy, text="Month").grid(row=0, column=0, padx=(0, 6))
@@ -747,7 +751,7 @@ class App:
         self._after = None
         src = self._source()
         self.result = parse(src, fill_ditto=self.v_ditto.get(), tags=self.tagbook, names=self.namebook)
-        self.months = build_months(self.result.days, include_notes=self.v_notes.get())
+        self.months = build_months(self.result.days, include_notes=self.v_notes.get(), decimals=self.v_decimals.get())
         self._render_input_marks()
         self._render_problems()
         self._render_stats()
@@ -806,10 +810,10 @@ class App:
         for d in self.result.days:
             parent = self.tree.insert("", "end", text=d.label, values=("",) * 7,
                                       open=True, tags=("dayrow",))
-            for row, e, n in day_rows(d, notes_on):
+            for row, e, n in day_rows(d, notes_on, self.v_decimals.get()):
                 tags = []
                 if e:
-                    tags.append("out" if e.amount < 0 else "in")
+                    tags.append("bigout" if e.amount <= -1000 else "out" if e.amount < 0 else "in")
                     if e.issues:
                         tags.append("bad")
                 else:
@@ -888,6 +892,9 @@ class App:
         self._refresh()
 
     def _clear(self):
+        if not self._source().strip() or not messagebox.askyesno(
+                "Clear log", "Clear the whole log? Everything in the Input box will be removed.", parent=self.root):
+            return
         self.text.delete("1.0", "end")
         self._refresh()
         self.text.focus_set()
@@ -903,7 +910,8 @@ class App:
         if not hasattr(self, "text"):
             return
         self.settings.update(draft=self._source(), include_notes=self.v_notes.get(),
-                             resolve_ditto=self.v_ditto.get(), header=self.v_header.get(), word_wrap=self.v_wrap.get())
+                             resolve_ditto=self.v_ditto.get(), header=self.v_header.get(), word_wrap=self.v_wrap.get(),
+                             decimals=self.v_decimals.get())
         if self.root.winfo_viewable() and self.root.state() == "normal":
             self.settings["geometry"] = self.root.geometry().split("+")[0]
         try:

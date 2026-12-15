@@ -110,10 +110,10 @@ class ParseResult:
 
 
 def proper_name(s: str) -> str:
-    """'sir jAmEs' -> 'Sir James', "anne-marie o'neil" -> "Anne-Marie O'neil"."""
+    """'sir jAmEs' -> 'Sir James', "anne-marie o'neil" -> "Anne-Marie O'neil", '64TH st' -> '64th St'."""
     def cap(word: str) -> str:
         for i, ch in enumerate(word):
-            if ch.isalpha():
+            if ch.isalnum():  # a word starting with a digit stays lowercase: "64th", not "64Th"
                 return word[:i] + ch.upper() + word[i + 1:].lower()
         return word
     return re.sub(r"[^\s\-]+", lambda m: cap(m.group(0)), re.sub(r"\s+", " ", s.strip()))
@@ -237,17 +237,20 @@ DEFAULT_TAGBOOK = TagBook()
 # ---------- proper names (places, people) ----------
 CAPITALIZE = "capitalize"
 CUSTOM = "custom"
+UPPER = "upper"
 BUILTIN_NAMES = ["Camp 8", "Town"]
 
 
 @dataclass
 class NameDef:
     string: str             # what to look for (any capitalization)
-    mode: str = CAPITALIZE  # CAPITALIZE: every word capitalized; CUSTOM: use `custom` exactly
+    mode: str = CAPITALIZE  # CAPITALIZE: every word capitalized; UPPER: all caps; CUSTOM: use `custom` exactly
     custom: str = ""
 
     @property
     def final(self) -> str:
+        if self.mode == UPPER:
+            return " ".join(self.string.split()).upper()
         return self.custom if self.mode == CUSTOM and self.custom.strip() else proper_name(self.string)
 
 
@@ -265,7 +268,7 @@ class NameBook:
             key = " ".join(d.string.split()).lower()
             if key and key not in seen:
                 seen.add(key)
-                self.defs.append(NameDef(" ".join(d.string.split()), d.mode if d.mode in (CAPITALIZE, CUSTOM) else CAPITALIZE,
+                self.defs.append(NameDef(" ".join(d.string.split()), d.mode if d.mode in (CAPITALIZE, UPPER, CUSTOM) else CAPITALIZE,
                                          d.custom.strip()))
         self._final = {" ".join(d.string.split()).lower(): d.final for d in self.defs}
         if self.defs:

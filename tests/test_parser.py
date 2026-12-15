@@ -1,7 +1,7 @@
 import unittest
 
 from moneylog.output import HEADERS, build_months, fmt_amount, to_html, to_tsv
-from moneylog.parser import CUSTOM, TAGS, NameBook, NameDef, TagBook, TagDef, parse
+from moneylog.parser import CUSTOM, TAGS, UPPER, NameBook, NameDef, TagBook, TagDef, parse, proper_name
 
 
 def entries(text, **kw):
@@ -149,6 +149,12 @@ class CapitalizationTests(unittest.TestCase):
         _, (e,) = entries("10/24/26:\n-1(chowking savemore (Chinese Style chicken) for ME)")
         self.assertEqual(e.description, "Chowking savemore (Chinese Style chicken) for ME")
 
+    def test_word_starting_with_a_digit_stays_lowercase(self):
+        _, (e,) = entries("10/24/26:\n-1(x - 64th withdrawal)")
+        self.assertEqual(e.whom, "64th Withdrawal")
+        self.assertEqual(proper_name("64TH st"), "64th St")
+        self.assertEqual(proper_name("(john)"), "(John)")
+
     def test_note_first_letter(self):
         r = parse("10/24/26:\n*did not receive change from KUYA*")
         self.assertEqual(r.days[0].notes[0].text, "Did not receive change from KUYA")
@@ -168,6 +174,9 @@ class ProperNameTests(unittest.TestCase):
         nb = NameBook([NameDef("Camp"), NameDef("Camp 8"), NameDef("This is A Location", CUSTOM, "This is a location")])
         self.assertEqual(nb.apply("camp 8 and camp 7"), "Camp 8 and Camp 7")
         self.assertEqual(nb.apply("to THIS IS A LOCATION"), "to This is a location")
+
+    def test_capitalize_all(self):
+        self.assertEqual(NameBook([NameDef("bpi atm", UPPER)]).apply("bpi atm withdrawal"), "BPI ATM withdrawal")
 
 
 class InlineNoteTests(unittest.TestCase):
@@ -213,6 +222,12 @@ class OutputTests(unittest.TestCase):
     def test_thousands(self):
         self.assertEqual([fmt_amount(x) for x in (2309, -45313, 1250.5, -15, 0, 1234567.25)],
                          ["2,309", "-45,313", "1,250.5", "-15", "0", "1,234,567.25"])
+
+    def test_always_two_decimals(self):
+        self.assertEqual([fmt_amount(x, True) for x in (-95, 100, 1250.5, 175.25, 0)],
+                         ["-95.00", "100.00", "1,250.50", "175.25", "0.00"])
+        r = parse("10/24/26:\n-95(candy)\n*log*\n*log 2*")
+        self.assertEqual([x[1] for x in build_months(r.days, decimals=True)[0].rows], ["-95.00", "0"])
 
     def test_rows_and_note_rows(self):
         r = parse("10/24/26:\n*non input 1*\n-15(fare camp 8 to town)\n*non input 2*\n*non input 3*\n"

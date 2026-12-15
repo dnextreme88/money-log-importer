@@ -39,9 +39,13 @@ class MonthRows:
         return f"{calendar.month_name[self.month]} {self.year}"
 
 
-def fmt_amount(a: float) -> str:
-    """-45313 -> '-45,313', 1250.5 -> '1,250.5'. Excel reads these as numbers when pasted."""
-    s = f"{a:,.2f}".rstrip("0").rstrip(".")
+def fmt_amount(a: float, decimals: bool = False) -> str:
+    """-45313 -> '-45,313', 1250.5 -> '1,250.5' (decimals: '-45,313.00', '1,250.50').
+    Excel reads these as numbers when pasted."""
+    s = f"{a:,.2f}"
+    if decimals:
+        return "0.00" if s == "-0.00" else s
+    s = s.rstrip("0").rstrip(".")
     return "0" if s in ("-0", "") else s
 
 
@@ -50,7 +54,7 @@ FILLER_AMOUNT = "0"
 FILLER_TYPE = "0"
 
 
-def day_rows(d: Day, include_notes: bool = True) -> list[tuple[list, "Entry | None", "Note | None"]]:
+def day_rows(d: Day, include_notes: bool = True, decimals: bool = False) -> list[tuple[list, "Entry | None", "Note | None"]]:
     """One row per money entry, plus a row for each non-money log that doesn't fit next to one.
 
     An entry with its own //...// log always gets that log. The day's *...* logs then fill the
@@ -73,7 +77,7 @@ def day_rows(d: Day, include_notes: bool = True) -> list[tuple[list, "Entry | No
     for i, (e, n, note) in enumerate(rows):
         out.append(([
             d.day if i == 0 else "",
-            fmt_amount(e.amount) if e else FILLER_AMOUNT,
+            fmt_amount(e.amount, decimals) if e else FILLER_AMOUNT,
             e.type if e else FILLER_TYPE,
             e.tag if e else "",
             e.description if e else "",
@@ -83,10 +87,10 @@ def day_rows(d: Day, include_notes: bool = True) -> list[tuple[list, "Entry | No
     return out
 
 
-def build_months(days: list[Day], include_notes: bool = True) -> list[MonthRows]:
+def build_months(days: list[Day], include_notes: bool = True, decimals: bool = False) -> list[MonthRows]:
     months: dict[tuple[int, int], MonthRows] = {}
     for d in sorted(days, key=lambda x: x.iso):
-        rows = day_rows(d, include_notes)
+        rows = day_rows(d, include_notes, decimals)
         if rows:
             months.setdefault((d.year, d.month), MonthRows(d.year, d.month, [])).rows.extend(r for r, _, _ in rows)
     return list(months.values())
