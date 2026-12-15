@@ -191,7 +191,13 @@ docs/                   screenshots
 
 ## Releases
 
-Every pull request merged into `main` is released automatically ([release.yml](.github/workflows/release.yml)): GitHub builds the `.exe` and publishes it as a release, with the PR's commits as the notes (`fix: handle empty log file (abc1234)`).
+Every pull request merged into `main` is released automatically ([release.yml](.github/workflows/release.yml)): GitHub builds the `.exe` and publishes it as a release, with one bullet per PR commit as the notes:
+
+```
+* fix: handle empty log file ([abc1234](…/commit/abc1234…)) by dnextreme88 in #12
+```
+
+The hash links to the commit, and GitHub links `#12` to the PR.
 
 | PR description | Release | Example |
 |----------------|---------|---------|

@@ -30,7 +30,8 @@ jobs:
       - name: Work out the version and release notes
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
-          SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           last=$(git tag -l "V*" --sort=-v:refname | head -1)
           if [ -z "$last" ]; then
@@ -44,8 +45,10 @@ jobs:
             fi
           fi
           echo "TAG=$tag" >> "$GITHUB_ENV"
-          # SHA^1..SHA: exactly this PR's commits (merge commit or squash commit).
-          git log --no-merges --format="%s (%h)" "$SHA^1..$SHA" > notes.md
+          # One bullet per PR commit: "* title ([abc1234](commit url)) by login in #N"; merge commits left out.
+          # shortcut: the API lists at most 250 commits per PR, plenty for this repo.
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits" --paginate --jq '.[] | select(.parents | length == 1)
+            | "* \(.commit.message | split("\n")[0]) ([\(.sha[0:7])](\(.html_url))) by \(.author.login // .commit.author.name) in #\(env.PR_NUMBER)"' > notes.md
           echo "__version__ = \"$tag\"" > moneylog/__init__.py
           echo "Releasing $tag"; cat notes.md
 
