@@ -44,6 +44,10 @@ Money Log Importer handles all of that. You keep writing logs in a fast shorthan
 
 From then on, double-click the .exe to open the app; Python isn't needed to run it. The first time you open it, Windows SmartScreen may warn about an unsigned app. Click **More info → Run anyway**.
 
+### Updating
+
+**Help → Check for Updates…** asks GitHub for the latest release. If there's a newer one, it asks first, then shows a small *Downloading…* window whose bar fills as the new `.exe` downloads. When it's done, click **Restart Now**; the app reopens as the new version and tells you *Updated to V2.0*. Your tags, names and settings are kept. This needs an internet connection; when you're offline it just tells you it couldn't reach GitHub and nothing changes. You can also download the `.exe` yourself from the [Releases page](https://github.com/dnextreme88/money-log-importer/releases).
+
 ### Run from source (any OS)
 
 ```bash
@@ -177,11 +181,24 @@ main.py                 entry point
 moneylog/parser.py      log format, validation, tag detection, proper names
 moneylog/output.py      builds the Excel rows and the clipboard (tab-separated text + HTML with bold)
 moneylog/app.py         the desktop app (tkinter)
+moneylog/updater.py     Help → Check for Updates (GitHub Releases)
 tests/                  unit tests
 build-exe.bat           one-click Windows build (PyInstaller)
+.github/workflows/      tests on PRs; release.yml publishes a release on every merge
 app.ico                 app icon
 docs/                   screenshots
 ```
+
+## Releases
+
+Every pull request merged into `main` is released automatically ([release.yml](.github/workflows/release.yml)): GitHub builds the `.exe` and publishes it as a release, with the PR's commits as the notes (`fix: handle empty log file (abc1234)`).
+
+| PR description | Release | Example |
+|----------------|---------|---------|
+| anything (default) | **major**: next whole number | `V1.0` → `V2.0` |
+| contains `minor release` | **minor**: same major, next minor | `V2.0` → `V2.1` |
+
+The first release is `V1.0`. Use a **major** release for new features or changes in how the app behaves; write `minor release` in the PR description for small fixes, tweaks and docs. Local `build-exe.bat` builds show version `dev`.
 
 ## Running the tests
 
